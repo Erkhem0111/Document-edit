@@ -24,11 +24,24 @@ export const JOB_STAGE_SHORT: Record<JobStage, string> = {
   DELIVERED: "Хүлээлгэн өгсөн",
 };
 
-export const JOB_TYPE_META: Record<JobType, { label: string; className: string }> = {
-  CADASTRE: { label: "Кадастр", className: "bg-blue-100 text-blue-700" },
-  TOPOGRAPHIC: { label: "Байр зүй", className: "bg-amber-100 text-amber-700" },
-  ENGINEERING: { label: "Инженерийн", className: "bg-violet-100 text-violet-700" },
-  OTHER: { label: "Бусад", className: "bg-stone-200 text-stone-700" },
+// hint — бөглөх цонхонд төрөл бүрийг нэг мөрөөр тайлбарлана
+export const JOB_TYPE_META: Record<JobType, { label: string; hint: string; className: string }> = {
+  CADASTRE: {
+    label: "Кадастр",
+    hint: "Газрын хил, нэгж талбар, өмчлөл",
+    className: "bg-blue-100 text-blue-700",
+  },
+  TOPOGRAPHIC: {
+    label: "Байр зүй",
+    hint: "Газрын гадарга, өндөр, зураглал",
+    className: "bg-amber-100 text-amber-700",
+  },
+  ENGINEERING: {
+    label: "Инженер геодези",
+    hint: "Барилга, зам, шугамын тэмдэглэгээ",
+    className: "bg-violet-100 text-violet-700",
+  },
+  OTHER: { label: "Бусад", hint: "Дээрхэд хамаарахгүй", className: "bg-stone-200 text-stone-700" },
 };
 
 export function isJobStage(value: unknown): value is JobStage {

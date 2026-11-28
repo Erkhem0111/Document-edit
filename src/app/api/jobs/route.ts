@@ -7,7 +7,7 @@ import {
   withApiError,
 } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { isJobType } from "@/lib/jobs";
+import { isJobStage, isJobType } from "@/lib/jobs";
 import { NextResponse } from "next/server";
 import { JOB_SELECT } from "@/lib/jobs-server";
 
@@ -43,7 +43,8 @@ export const GET = withApiError(async function GET(req: Request) {
   return NextResponse.json({ jobs: serializeJson(jobs) });
 });
 
-// POST /api/jobs { name, client, type, dueDate, projectId? }
+// POST /api/jobs { name, stage?, client?, type?, dueDate?, projectId? }
+// stage өгөөгүй бол "Захиалга"; type заавал биш.
 // projectId өгвөл тэр төсөлд ажлын мэдээлэл нэмнэ, үгүй бол шинэ (Shared) төсөл үүсгэнэ.
 export const POST = withApiError(async function POST(req: Request) {
   const user = await requireUser();
@@ -52,7 +53,8 @@ export const POST = withApiError(async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 160) : "";
   const client = typeof body.client === "string" ? body.client.trim().slice(0, 160) : "";
-  const jobType = isJobType(body.type) ? body.type : "OTHER";
+  const jobType = isJobType(body.type) ? body.type : null;
+  const stage = isJobStage(body.stage) ? body.stage : "ORDER";
   const dueDate =
     typeof body.dueDate === "string" && body.dueDate ? new Date(body.dueDate) : null;
   const projectId = typeof body.projectId === "string" && body.projectId ? body.projectId : null;
@@ -60,11 +62,12 @@ export const POST = withApiError(async function POST(req: Request) {
   if (dueDate && Number.isNaN(dueDate.getTime())) return jsonError("Хугацааны огноо буруу байна.", 400);
 
   const jobData = {
-    jobStage: "ORDER" as const,
+    jobStage: stage,
     jobType,
     jobClient: client || null,
     jobDueDate: dueDate,
-    jobDeliveredAt: null,
+    // Шууд "Хүлээлгэн өгсөн" багананд нэмбэл өнөөдөр хүлээлгэн өгсөнд тооцно
+    jobDeliveredAt: stage === "DELIVERED" ? new Date() : null,
   };
 
   if (projectId) {

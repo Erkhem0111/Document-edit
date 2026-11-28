@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { CalendarDays, ChevronRight, FileText, Plus } from "lucide-react";
+import { CalendarDays, ChevronRight, FileText, Loader2, Plus, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { PROJECTS_CHANGED_EVENT } from "@/hooks/use-project-folders";
+import { PROJECTS_CHANGED_EVENT, notifyProjectsChanged } from "@/hooks/use-project-folders";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { JobDialog } from "@/components/jobs/job-dialog";
+import { JobDialog, type JobDialogMode } from "@/components/jobs/job-dialog";
 import {
   JOB_STAGES,
   JOB_STAGE_LABELS,
@@ -22,7 +22,8 @@ import type { ApiUserSummary, ProjectRole } from "@/types/domain";
 
 // ─── Ажлын самбар ─────────────────────────────────────────────────────────────
 // Ажил = jobStage-тэй төсөл. Карт чирж шатыг солино (утсан дээр — сонголтоор).
-// Картыг дарвал тухайн төслийн файлууд руу орно.
+// Картыг дарвал тухайн төслийн файлууд руу орно. Багана бүрийн доор "＋ Нэмэх" —
+// нэрээ бичээд Enter дарвал тэр шатанд шууд нэмэгдэж, дараагийнхыг бичих талбар үлдэнэ.
 
 type Job = {
   id: string;
@@ -42,7 +43,7 @@ export default function JobsBoardPage() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [mine, setMine] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialog, setDialog] = useState<Extract<JobDialogMode, { kind: "create" }> | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<JobStage | null>(null);
 
@@ -135,8 +136,8 @@ export default function JobsBoardPage() {
               </button>
             ))}
           </div>
-          <Button size="sm" className="rounded-full bg-primary text-primary-foreground" onClick={() => setDialogOpen(true)}>
-            <Plus className="mr-1 h-4 w-4" /> Ажил
+          <Button size="sm" className="rounded-full bg-primary text-primary-foreground" onClick={() => setDialog({ kind: "create" })}>
+            <Plus className="mr-1 h-4 w-4" /> Ажил нэмэх
           </Button>
         </div>
       </div>
@@ -187,14 +188,12 @@ export default function JobsBoardPage() {
                       />
                     ))
                   )}
-                  {jobs && items.length === 0 && stage === "ORDER" && (
-                    <button
-                      type="button"
-                      onClick={() => setDialogOpen(true)}
-                      className="rounded-lg border border-dashed border-border px-3 py-4 text-xs text-muted-foreground hover:bg-card"
-                    >
-                      ＋ Шинэ ажил нэмэх
-                    </button>
+                  {jobs && (
+                    <QuickAdd
+                      stage={stage}
+                      onAdded={(job) => setJobs((list) => (list ? [...list.filter((j) => j.id !== job.id), job] : [job]))}
+                      onMore={(name) => setDialog({ kind: "create", stage, name })}
+                    />
                   )}
                 </div>
               </section>
@@ -203,15 +202,126 @@ export default function JobsBoardPage() {
         </div>
       </div>
 
-      {dialogOpen && (
+      {dialog && (
         <JobDialog
-          open={dialogOpen}
-          onOpenChange={setDialogOpen}
-          mode={{ kind: "create" }}
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+          mode={dialog}
           clientSuggestions={clients}
         />
       )}
     </div>
+  );
+}
+
+// Баганын доорх хурдан нэмэх талбар: Enter — нэмээд дараагийнхыг бичнэ, Esc — хаана.
+// "Дэлгэрэнгүй" — бичсэн нэр, шаттай нь бүтэн формыг нээнэ (захиалагч, хугацаа, төрөл).
+function QuickAdd({
+  stage,
+  onAdded,
+  onMore,
+}: {
+  stage: JobStage;
+  onAdded: (job: Job) => void;
+  onMore: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Enter дармагц талбар цэвэрлэгдэж дараагийнхыг шууд бичиж болно (хадгалалт
+  // ард нь явна). Алдаа гарвал бичсэн нэрийг буцааж тавина — талбар хоосон бол.
+  async function add() {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setName("");
+    setPending((n) => n + 1);
+    try {
+      const res = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed, stage }),
+      });
+      const data = (await res.json().catch(() => null)) as { job?: Job; message?: string } | null;
+      if (!res.ok || !data?.job) throw new Error(data?.message ?? "Нэмж чадсангүй.");
+      onAdded(data.job);
+      notifyProjectsChanged();
+    } catch (err) {
+      setName((current) => current || trimmed);
+      toast.error(
+        err instanceof TypeError
+          ? "Сервертэй холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу."
+          : err instanceof Error
+            ? err.message
+            : "Нэмж чадсангүй.",
+      );
+    } finally {
+      setPending((n) => n - 1);
+    }
+    inputRef.current?.focus();
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition hover:bg-card hover:text-foreground"
+      >
+        <Plus className="size-3.5" /> Нэмэх
+      </button>
+    );
+  }
+
+  return (
+    <form
+      className="rounded-lg border border-teal/40 bg-card p-2 shadow-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void add();
+      }}
+    >
+      <input
+        ref={inputRef}
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setName("");
+            setOpen(false);
+          }
+        }}
+        placeholder="Ажлын нэр…"
+        aria-label={`${JOB_STAGE_LABELS[stage]} шатанд ажил нэмэх`}
+        className="w-full bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+      />
+      <div className="mt-2 flex items-center gap-1">
+        <Button type="submit" size="sm" className="h-7 bg-primary px-2.5 text-xs text-primary-foreground" disabled={!name.trim()}>
+          {pending > 0 && <Loader2 className="mr-1 size-3 animate-spin" />}Нэмэх
+        </Button>
+        <button
+          type="button"
+          onClick={() => onMore(name.trim())}
+          className="rounded px-1.5 py-1 text-[11.5px] text-muted-foreground hover:text-foreground"
+        >
+          Дэлгэрэнгүй…
+        </button>
+        <button
+          type="button"
+          aria-label="Хаах"
+          onClick={() => {
+            setName("");
+            setOpen(false);
+          }}
+          className="ml-auto rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <p className="mt-1 text-[10.5px] text-muted-foreground">Enter — нэмээд дараагийнхыг бичнэ</p>
+    </form>
   );
 }
 

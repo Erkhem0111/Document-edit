@@ -25,7 +25,8 @@ export const PATCH = withApiError(async function PATCH(req: Request, context: { 
 
   const body = await req.json().catch(() => ({}));
   const stage = isJobStage(body.stage) ? body.stage : undefined;
-  const type = isJobType(body.type) ? body.type : undefined;
+  // type: null → төрлийг арилгана
+  const type = body.type === null ? null : isJobType(body.type) ? body.type : undefined;
   const client =
     typeof body.client === "string" ? body.client.trim().slice(0, 160) || null : undefined;
   const dueDate =

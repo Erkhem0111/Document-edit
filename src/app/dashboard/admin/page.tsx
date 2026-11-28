@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Trash2 } from "lucide-react";
 
 type AdminUser = {
   id: string;
@@ -84,6 +84,54 @@ export default function AdminUsersPage() {
         | null;
       if (!res.ok) throw new Error(data?.message ?? "Өөрчилж чадсангүй.");
       toast.success(successMsg);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Алдаа гарлаа.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  // Хаагдсан хэрэглэгчийг бүр мөсөн устгах — юу устаж, юу үлдэхийг эхлээд харуулна
+  async function remove(target: AdminUser) {
+    setBusyId(target.id);
+    try {
+      const pre = await fetch(`/api/users/${target.id}`);
+      const preData = (await pre.json().catch(() => null)) as
+        | {
+            message?: string;
+            preview?: {
+              privateFiles: number;
+              transferredProjects: number;
+              keptFiles: number;
+              keptComments: number;
+              openTasks: number;
+            };
+          }
+        | null;
+      if (!pre.ok || !preData?.preview) throw new Error(preData?.message ?? "Устгах боломжгүй.");
+      const p = preData.preview;
+      const name = target.nickname || target.email;
+      const lines = [
+        `“${name}”-г бүр мөсөн устгах уу? БУЦААХ БОЛОМЖГҮЙ.`,
+        "",
+        `• Түүний “Миний файлууд” — ${p.privateFiles} файл бүр мөсөн устна.`,
+        p.keptFiles + p.keptComments > 0
+          ? `• Бусад төсөлд оруулсан ${p.keptFiles} файл, ${p.keptComments} сэтгэгдэл нь “Устгагдсан хэрэглэгч” нэрээр үлдэнэ.`
+          : "",
+        p.transferredProjects > 0
+          ? `• Түүний ганцаараа эзэмшдэг ${p.transferredProjects} төсөл танд шилжинэ.`
+          : "",
+        p.openTasks > 0 ? `• Түүнд оноосон дуусаагүй ${p.openTasks} даалгаврыг өөр хүнд оноогоорой.` : "",
+        "",
+        "Тэр хүн дахин Google-ээр нэвтэрвэл шинэ (зөвшөөрөгдөөгүй) хэрэглэгч болж орно.",
+      ].filter((l, i, all) => l !== "" || (all[i - 1] ?? "") !== "");
+      if (!window.confirm(lines.join("\n"))) return;
+
+      const res = await fetch(`/api/users/${target.id}`, { method: "DELETE" });
+      const data = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) throw new Error(data?.message ?? "Устгаж чадсангүй.");
+      toast.success(`${name} устгагдлаа`);
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Алдаа гарлаа.");
@@ -237,6 +285,19 @@ export default function AdminUsersPage() {
                       }
                     >
                       {u.isActive ? "Хаах" : "Идэвхжүүлэх"}
+                    </Button>
+                  )}
+                  {!u.isActive && !isMe && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      title="Бүр мөсөн устгах"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => void remove(u)}
+                    >
+                      <Trash2 className="size-3.5 sm:mr-1" />
+                      <span className="hidden sm:inline">Устгах</span>
                     </Button>
                   )}
                 </span>

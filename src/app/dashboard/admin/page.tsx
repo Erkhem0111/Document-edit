@@ -187,9 +187,9 @@ export default function AdminUsersPage() {
             return (
               <div
                 key={u.id}
-                className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-b border-border/60 px-3 py-3 text-sm sm:grid-cols-[1fr_130px_190px] sm:gap-0 sm:px-5 last:border-b-0 lg:grid-cols-[1fr_150px_130px_190px]"
+                className="grid grid-cols-[1fr_auto] items-center gap-2 border-b border-border/60 px-3 py-3 text-sm sm:grid-cols-[1fr_130px_190px] sm:gap-0 sm:px-5 last:border-b-0 lg:grid-cols-[1fr_150px_130px_190px]"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="col-span-2 flex min-w-0 items-center gap-3 sm:col-span-1">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-[10px] font-semibold text-accent-foreground">
                     {(u.nickname || u.email).slice(0, 2).toUpperCase()}
                   </div>
@@ -222,7 +222,7 @@ export default function AdminUsersPage() {
                     ? format(new Date(u.lastLoginAt), "yyyy.MM.dd HH:mm")
                     : "—"}
                 </span>
-                <span>
+                <span className="pl-11 sm:pl-0">
                   <Select
                     value={u.role}
                     disabled={isMe || busy}
@@ -239,7 +239,7 @@ export default function AdminUsersPage() {
                     </SelectContent>
                   </Select>
                 </span>
-                <span className="flex flex-wrap justify-end gap-1.5 sm:justify-start">
+                <span className="flex items-center justify-end gap-1.5 sm:justify-start">
                   {isPending(u) ? (
                     <>
                       <Button
@@ -293,11 +293,11 @@ export default function AdminUsersPage() {
                       variant="outline"
                       disabled={busy}
                       title="Бүр мөсөн устгах"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={`${u.nickname ?? u.email}-г бүр мөсөн устгах`}
+                      className="size-8 shrink-0 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => void remove(u)}
                     >
-                      <Trash2 className="size-3.5 sm:mr-1" />
-                      <span className="hidden sm:inline">Устгах</span>
+                      <Trash2 className="size-4" />
                     </Button>
                   )}
                 </span>
